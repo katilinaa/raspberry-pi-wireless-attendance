@@ -1,0 +1,7 @@
+*.db
+*.sqlite
+*.sqlite3
+.env
+*.log
+__pycache__/
+*.pyc
