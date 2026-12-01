@@ -4,7 +4,7 @@ import subprocess
 connection = sqlite3.connect("attendance.db")
 cursor = connection.cursor()
 
-student_id = "TEST001"
+student_id = "TEST002"
 
 result = subprocess.run(
 	["iw", "dev", "wlan0", "station", "dump"],

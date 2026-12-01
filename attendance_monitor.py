@@ -1,9 +1,11 @@
+import sqlite3
 import subprocess
 import re
-import time
 from datetime import datetime
 
 INTERFACE = "wlan0"
+DB_NAME = "attendance.db"
+RSSI_THRESHOLD = -60 #dBm
 
 # subprocess that automatically obtains the MAC address, RSSI avg, and current RSSI of each device connected to AP
 def collect_devices():
@@ -29,15 +31,8 @@ def collect_devices():
 				mac = line.split()[1]
 				current = {
 					"mac": mac,
-					"rssi": None,
-					"rssi_avg": None
+					"rssi": None
 				}
-
-			# obtaining the rssi avg of each device connected by stripping lines from iw dev wlan0 station dump command
-			elif current and line.startswith("signal avg:"):
-				match = re.search(r"-?\d+", line)
-				if match:
-					current["rssi_avg"] = int(match.group())
 
 			# obtaining the current rssi of each device connected by stripping lines from iw dev wlan0 station dump command
 			elif current and line.startswith("signal:"):
@@ -50,27 +45,64 @@ def collect_devices():
 
 		return devices
 
-
 	except subprocess.CalledProcessError as error:
 		print("Could not read Wi-Fi stations:", error)
 		return []
 
+def update_attendance(devices):
+	connection = sqlite3.connect(DB_NAME)
+	cursor = connection.cursor()
 
-while True:
+	cursor.execute("UPDATE students SET Att = 'Unknown', Cmt = ''")
+
+	for device in devices:
+		mac = device["mac"]
+		rssi = device["rssi"]
+
+		cursor.execute(
+			"SELECT Student_ID FROM students WHERE MAC_Address = ?", (mac,)
+		)
+
+		student = cursor.fetchone()
+
+		if student:
+			student_id = student[0]
+
+		if rssi is not None and rssi >= RSSI_THRESHOLD:
+			attendance = "Present"
+			comment = ""
+		elif rssi is not None and rssi < RSSI_THRESHOLD:
+			attendance = "Absent"
+			comment = "Outside"
+
+		else:
+			attendance = "Absent"
+			comment = ""
+
+		cursor.execute("""
+			UPDATE students
+			SET Att = ?, Cmt = ?
+			WHERE Student_ID = ?
+		""", (attendance, comment, student_id))
+
+		print(
+			f"{student_id} | MAC: {mac} | "
+			f"RSSI: {rssi} dBm | Attendance: {attendance} | Comment: {comment}"
+		)
+
+	connection.commit()
+	connection.close()
+
+
+if __name__ == "__main__":
 	devices = collect_devices()
 
 	# time the device was recorded
-	print("\nTime:", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
+	print("\nAttendance update:", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
 	if not devices:
 		print("No connected devices found.")
-	else:
-		for device in devices:
-			print(
-				f"MAC: {device['mac']} | "
-				f"RSSI: {device['rssi']} dBm | "
-				f"Average: {device['rssi_avg']} dBm"
-			)
-	# prevents continuous excessive readings
-	time.sleep(5)
+
+	update_attendance(devices)
+
 
