@@ -53,14 +53,14 @@ def update_attendance(devices):
 	connection = sqlite3.connect(DB_NAME)
 	cursor = connection.cursor()
 
-	cursor.execute("UPDATE students SET Att = 'Unknown', Cmt = ''")
+	cursor.execute("UPDATE logins SET Att = 'Unknown', Cmt = ''")
 
 	for device in devices:
 		mac = device["mac"]
 		rssi = device["rssi"]
 
 		cursor.execute(
-			"SELECT Student_ID FROM students WHERE MAC_Address = ?", (mac,)
+			"SELECT Student_ID FROM logins WHERE MAC_Address = ?", (mac,)
 		)
 
 		student = cursor.fetchone()
@@ -80,7 +80,7 @@ def update_attendance(devices):
 			comment = ""
 
 		cursor.execute("""
-			UPDATE students
+			UPDATE logins
 			SET Att = ?, Cmt = ?
 			WHERE Student_ID = ?
 		""", (attendance, comment, student_id))
