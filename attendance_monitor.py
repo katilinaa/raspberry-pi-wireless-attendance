@@ -53,20 +53,23 @@ def update_attendance(devices):
 	connection = sqlite3.connect(DB_NAME)
 	cursor = connection.cursor()
 
-	cursor.execute("UPDATE logins SET Att = 'Unknown', Cmt = ''")
+	cursor.execute("UPDATE students SET Att = 'Unknown', Cmt = ''")
 
 	for device in devices:
-		mac = device["mac"]
+		mac = device["mac"].lower()
 		rssi = device["rssi"]
 
 		cursor.execute(
-			"SELECT Student_ID FROM logins WHERE MAC_Address = ?", (mac,)
+			"SELECT Student_ID FROM students WHERE MAC_Address = ?", (mac,)
 		)
 
 		student = cursor.fetchone()
 
-		if student:
-			student_id = student[0]
+		if not student: 
+			print(f"Unregistered Device")
+			continue
+		
+		student_id = student[0]
 
 		if rssi is not None and rssi >= RSSI_THRESHOLD:
 			attendance = "Present"
@@ -80,7 +83,7 @@ def update_attendance(devices):
 			comment = ""
 
 		cursor.execute("""
-			UPDATE logins
+			UPDATE students
 			SET Att = ?, Cmt = ?
 			WHERE Student_ID = ?
 		""", (attendance, comment, student_id))

@@ -2,56 +2,77 @@
 # Login page should ask for student ID and full name (akin to how a hotel WiFi login page works)
 # MAC address of device should automatically be paired with the student ID entered from the device when logging in for the first time
 # Database should be updated when students log in (update add_student.py to connect to login page)
-from datetime import datetime, time, deltatime
 import sqlite3
-from getmac import get_mac_address as gma
 
-# Implement a grace period of 15 minutes for students to log in after connecting to WiFi, after which they will be unable log in
-if datetime.now() - datetime.now() > timedelta(minutes=15):
-    print("You have exceeded the 15-minute grace period for logging in. Please contact the administrator.")
-    exit()
+from flask import Flask , request, redirect
 
-# Check for if the student stays connected for 5 minutes before marking them present
+# Redirection to the Pi 
+PORTAL_IP = "10.42.0.1" 
 
-for i in range(15):  # 15 iterations of 20 seconds = 5 minutes
-    # Check if the student is still connected to the WiFi
-    # This can be done by checking the MAC address of the device against the list of connected devices on the WiFi network
-    # If the MAC address is still present in the list of connected devices, the student is still connected
-    # If the MAC address is not present in the list of connected devices, the student has disconnected and will not be marked present
-    if gma() not in get_connected_devices():  # Assuming get_connected_devices() returns a list of MAC addresses of connected devices
-        print("You have disconnected from the WiFi before the 5-minute mark. You will not be marked present.")
-        exit()
-    time.sleep(20)  # Wait for 20 seconds before checking again
+DB_NAME = "attendance.db"
 
-# Ask for student ID and full name
-user_id = input("Enter your student ID: ")
-full_name = input("Enter your full name: ")
+app = Flask(__name__)
 
-# Get MAC address of the device
-mac_address = gma()
+# The html for the login page, really simple 
+FORM = """
+<h1> Class Attendance </h1>
+<form method = "post">
+    Student ID: <input name = "student_id" required><br><br>
+    Full name: <input name = "full_name" required><br><br>
+    <button type = "submit"> Sign in</button>
+    </form> 
+"""
 
-# Get current timestamp
-timestamp = datetime.now()
+# Gets the mac address again to compare to the attendance_monitor one
+# get it from the Pi's arp table ,, basically lists the network of whatever is connected 
+def get_mac(ip):
+    with open("/proc/net/arp") as arp_table:
+        for line in arp_table: 
+            parts = line.split()
+            if parts[0] == ip:
+                return parts[3].lower()
+    return None
 
-# Store the login information in a database
-connection = sqlite3.connect("attendance.db")
-cursor = connection.cursor()
+#The login page 
+@app.route("/", methods = ["GET", "POST"])
+def login():
+    # Phone opening page 
+    if request.method == "GET":
+        return FORM 
 
-# Create table if it doesn't exist
-cursor.execute('''
-CREATE TABLE IF NOT EXISTS logins (
-    id INTEGER PRIMARY KEY AUTOINCREMENT,
-    student_id TEXT NOT NULL,
-    full_name TEXT NOT NULL,
-    mac_address TEXT NOT NULL,
-    timestamp DATETIME NOT NULL
-)''')
+    # What was submitted 
+    student_id = request.form["student_id"].strip()
+    full_name = request.form["full_name"].strip()
 
-# Insert the login information into the database
-cursor.execute('''
-INSERT INTO logins (student_id, full_name, mac_address, timestamp)
-VALUES (?, ?, ?, ?)''', (user_id, full_name, mac_address, timestamp))
+    #get the mac address from the ip address that submitted the form 
+    mac = get_mac(request.remote_addr)
 
-# Commit the changes and close the connection
-connection.commit()
-connection.close()
+
+    if mac is None:
+        return "Could not find the device"
+
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+
+    #save student info 
+    cursor.execute("""
+        INSERT OR REPLACE INTO students (SN, Student_ID, Full_Name, MAC_Address)
+        VALUES ((SELECT COALESCE(MAX(SN), 0) + 1 FROM students), ?, ?, ?)
+    """, (student_id, full_name, mac))
+    
+    
+    connection.commit()
+    connection.close()
+
+    print("Registered", student_id, full_name, mac) # on terminal
+    return f"<h1> You're all signed in {full_name}. </h1>" # on screen 
+
+# routes literally else to the portal 
+@app.route("/<path:anything>")
+def everything_else(anything):
+    return redirect(f"http://{PORTAL_IP}/")
+
+if __name__ == "__main__":
+    app.run(host="0.0.0.0", port = 80)
+
+
