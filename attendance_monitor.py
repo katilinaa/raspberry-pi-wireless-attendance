@@ -1,11 +1,21 @@
 import sqlite3
 import subprocess
 import re
-from datetime import datetime
+from datetime import datetime, timedelta
 
 INTERFACE = "wlan0"
 DB_NAME = "attendance.db"
 RSSI_THRESHOLD = -60 #dBm
+
+CLASS_START = "17:30"
+GRACE_MINUTES = 15
+
+def in_grace_period():
+	start_time = datetime.strptime(CLASS_START, "%H:%M").time()
+	class_start = datetime.combine(datetime.now().date(), start_time)
+	return datetime.now() < class_start + timedelta(minutes = GRACE_MINUTES)
+
+
 
 # subprocess that automatically obtains the MAC address, RSSI avg, and current RSSI of each device connected to AP
 def collect_devices():
@@ -53,7 +63,12 @@ def update_attendance(devices):
 	connection = sqlite3.connect(DB_NAME)
 	cursor = connection.cursor()
 
-	cursor.execute("UPDATE students SET Att = 'Unknown', Cmt = ''")
+	grace = in_grace_period()
+
+	if grace: 
+		cursor.execute("UPDATE students SET Att = 'Waiting', Cmt = 'Grace Period'")
+	else: 
+		cursor.execute("UPDATE students SET Att = 'Absent', Cmt = 'Not Connected'")
 
 	for device in devices:
 		mac = device["mac"].lower()
@@ -74,6 +89,11 @@ def update_attendance(devices):
 		if rssi is not None and rssi >= RSSI_THRESHOLD:
 			attendance = "Present"
 			comment = ""
+
+		elif grace: 
+			attendance = "Waiting"
+			comment = "Grace Period"
+
 		elif rssi is not None and rssi < RSSI_THRESHOLD:
 			attendance = "Absent"
 			comment = "Outside"
@@ -103,6 +123,9 @@ if __name__ == "__main__":
 	# time the device was recorded
 	print("\nAttendance update:", datetime.now().strftime("%Y-%m-%d %H:%M:%S"))
 
+
+	if in_grace_period():
+		print(f"Grace Period: class started at {CLASS_START}, students are absent after {GRACE_MINUTES} minutes")
 	if not devices:
 		print("No connected devices found.")
 

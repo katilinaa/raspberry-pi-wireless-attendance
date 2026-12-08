@@ -3,7 +3,7 @@
 # MAC address of device should automatically be paired with the student ID entered from the device when logging in for the first time
 # Database should be updated when students log in (update add_student.py to connect to login page)
 import sqlite3
-
+import html
 from flask import Flask , request, redirect
 
 # Redirection to the Pi 
@@ -67,6 +67,36 @@ def login():
     print("Registered", student_id, full_name, mac) # on terminal
     return f"<h1> You're all signed in {full_name}. </h1>" # on screen 
 
+# Adds in a dashboard to be able to see the students 
+@app.route("/dashboard")
+def dashboard():
+    connection = sqlite3.connect(DB_NAME)
+    cursor = connection.cursor()
+    cursor.execute("""
+        SELECT SN, Student_ID, Full_Name, MAC_Address, Att, Cmt
+        FROM students 
+        ORDER BY SN
+    """) 
+    students = cursor.fetchall()
+    connection.close()
+
+    rows = ""
+    for student in students: 
+        rows +="<tr>"
+        for value in student:
+            rows += f"<td>{html.escape(str(value if value is not None else ''))}</td>"
+        rows += "</tr>"
+
+
+    return f"""
+    <meta http-equiv= "refresh" content = "10">
+    <h1> Attendance Records </h1>
+    <table border = "1" cellpadding = "6" >
+        <tr><th>SN </th><th> Student ID</th> <th> Full Name</th> <th> MAC Address </th> <th> Attendance </th> <th> Comment </th> </tr> 
+        {rows}
+    </table>
+    <p> {len(students)} students registered. Page refreshes every 10 seconds </p> 
+        """
 # routes literally else to the portal 
 @app.route("/<path:anything>")
 def everything_else(anything):
