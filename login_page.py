@@ -73,7 +73,7 @@ def dashboard():
     connection = sqlite3.connect(DB_NAME)
     cursor = connection.cursor()
     cursor.execute("""
-        SELECT SN, Student_ID, Full_Name, MAC_Address, Att, Cmt
+        SELECT Student_ID, Full_Name, Att, Cmt
         FROM students 
         ORDER BY SN
     """) 
@@ -92,7 +92,7 @@ def dashboard():
     <meta http-equiv= "refresh" content = "10">
     <h1> Attendance Records </h1>
     <table border = "1" cellpadding = "6" >
-        <tr><th>SN </th><th> Student ID</th> <th> Full Name</th> <th> MAC Address </th> <th> Attendance </th> <th> Comment </th> </tr> 
+        <tr> <th> Student ID </th> <th> Full Name </th> <th> Attendance </th> <th> Comment </th> </tr> 
         {rows}
     </table>
     <p> {len(students)} students registered. Page refreshes every 10 seconds </p> 
